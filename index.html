@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MAXIMUM Mobile Hang Generator v4</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden; /* Essential: No scrollbars */
+            background-color: #050505;
+            font-family: sans-serif;
+        }
+        mainContainer {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+        #heavyCanvas {
+            display: block;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1; /* Graphics layer */
+        }
+        #infoOverlay {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            color: white;
+            z-index: 2;
+            font-size: 14px;
+            pointer-events: none; /* Ensure it doesn't interfere with clicks */
+        }
+    </style>
+</head>
+<body>
+    <div id="mainContainer">
+        <!-- Canvas for high-frequency GPU/CPU load -->
+        <canvas id="heavyCanvas"></canvas>
+        <!-- Info overlay to show the strain is active -->
+        <div id="infoOverlay">LOADING STRESS... DO NOT CLOSE</div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('heavyCanvas');
+        const ctx = canvas.getContext('2d');
+        const infoOverlay = document.getElementById('infoOverlay');
+
+        // --- Critical Stress Configuration ---
+        // Adjust these values to increase or decrease strain
+        const MAX_PARTICLES = 100000; // HIGH: Max Particle Load
+        const FRAME_COMPUTE_ITERATIONS = 15000; // HIGH: Iterations per frame for CPU tax
+
+        let width = window.innerWidth;
+        let height = window.innerHeight;
+        canvas.width = width;
+        canvas.height = height;
+
+        // --- Particle System Class ---
+        class Particle {
+            constructor() {
+                this.x = Math.random() * width;
+                this.y = Math.random() * height;
+                this.vx = (Math.random() - 0.5) * 2;
+                this.vy = (Math.random() - 0.5) * 2;
+                this.size = Math.random() * 2 + 1;
+                this.color = `hsl(${Math.random() * 360}, 90%, 70%)`;
+                this.friction = 0.98; // Air resistance simulation
+                this.alive = true;
+            }
+
+            update() {
+                if (!this.alive) return;
+
+                // 1. Apply calculated forces (Gravity simulation)
+                this.vy += 0.05; // Gravity pull
+
+                // 2. Update position
+                this.x += this.vx;
+                this.y += this.vy;
+
+                // 3. Apply friction
+                this.vx *= this.friction;
+                this.vy *= this.friction;
+
+                // 4. Boundary Check (Kill/Respawn)
+                if (this.y > height + 50) {
+                    this.alive = false;
+                    // Reset particle violently to top
+                    this.x = Math.random() * width;
+                    this.y = 0;
+                    this.vx = (Math.random() - 0.5) * 3;
+                    this.vy = (Math.random() - 0.5) * 3;
+                    this.alive = true;
+                }
+            }
+
+            draw() {
+                if (!this.alive) return;
+                ctx.fillStyle = this.color;
+                // Drawing circles is optimized enough to handle 100k objects reasonably well
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        // Initialize the particle array
+        const particles = [];
+        for (let i = 0; i < MAX_PARTICLES; i++) {
+            particles.push(new Particle());
+        }
+
+        // --- Continuous CPU Strain Function ---
+        let calculationState = 0;
+        function continuousHeavyComputation() {
+            // Runs every frame to keep the JS thread saturated
+            let sum = 0;
+            for (let i = 0; i < FRAME_COMPUTE_ITERATIONS; i++) {
+                // Heavy math: Trigonometry and square roots force the CPU
+                sum += Math.tan(i / 50.0) * Math.cos(calculationState + i) / (Math.sqrt(i + 1) + 1);
+            }
+            calculationState = (calculationState + Math.random() * 0.1); 
+
+            // Update status to show the heavy math is running
+            infoOverlay.textContent = `STRESS ACTIVE | Particles: ${particles.length} | CPU Value: ${sum.toFixed(2)}`;
+        }
+
+        // --- The Master Render Loop ---
+        function renderLoop() {
+            // 1. RENDER (Visual Load - Trail effect)
+            ctx.fillStyle = 'rgba(5, 5, 5, 0.15)'; 
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // 2. PROCESS (Particle Load)
+            for (let i = 0; i < particles.length; i++) {
+                const p = particles[i];
+                p.update();
+                p.draw();
+            }
+
+            // 3. COMPUTE (Processor Load - The actual "killer" function)
+            continuousHeavyComputation();
+
+            // 4. Request Next Frame
+            requestAnimationFrame(renderLoop);
+        }
+
+        // --- Setup & Resizing ---
+        function initialize() {
+            window.addEventListener('resize', () => {
+                width = window.innerWidth;
+                height = window.innerHeight;
+                canvas.width = width;
+                canvas.height = height;
+
+                // Adjust particle positions on resize
+                particles.forEach(p => {
+                    p.x = Math.random() * width;
+                    p.y = Math.random() * height;
+                });
+            });
+
+            // Initial setup load
+            continuousHeavyComputation(); 
+
+            // Start the monster loop
+            renderLoop();
+        }
+
+        // Execute initialization
+        initialize();
+    </script>
+</body>
+</html>
